@@ -1,3 +1,5 @@
+<img src="https://raw.githubusercontent.com/Kai71191/Wasserzaehler-ESP-Cam/main/custom_components/wasserzaehler_esp_cam/brand/icon%402x.png" width="128" alt="Icon">
+
 # Wasserzähler ESP Cam
 
 Home-Assistant-Integration, die den Wasserzähler **Kamstrup MULTICAL 21** über ein Kamerabild abliest. Die ESP-Kamera macht nur das Foto, die Auswertung läuft lokal in Home Assistant, ohne Cloud und ohne KI-Modell.
