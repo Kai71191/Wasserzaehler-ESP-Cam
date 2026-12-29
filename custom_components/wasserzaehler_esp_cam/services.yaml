@@ -1,0 +1,16 @@
+stand_setzen:
+  target:
+    entity:
+      integration: wasserzaehler_esp_cam
+      domain: sensor
+  fields:
+    stand:
+      required: true
+      example: 216.469
+      selector:
+        number:
+          min: 0
+          max: 99999.999
+          step: 0.001
+          mode: box
+          unit_of_measurement: m³

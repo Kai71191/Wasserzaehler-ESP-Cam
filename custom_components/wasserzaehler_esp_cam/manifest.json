@@ -1,0 +1,14 @@
+{
+  "domain": "wasserzaehler_esp_cam",
+  "name": "Wasserzähler ESP Cam",
+  "after_dependencies": ["esphome", "generic"],
+  "codeowners": ["@Kai71191"],
+  "config_flow": true,
+  "dependencies": ["camera"],
+  "documentation": "https://github.com/Kai71191/Wasserzaehler-ESP-Cam",
+  "integration_type": "device",
+  "iot_class": "local_polling",
+  "issue_tracker": "https://github.com/Kai71191/Wasserzaehler-ESP-Cam/issues",
+  "requirements": ["numpy", "Pillow"],
+  "version": "0.2.0"
+}

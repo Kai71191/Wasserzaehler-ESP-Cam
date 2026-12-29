@@ -1,0 +1,16 @@
+{
+  "entity": {
+    "button": {
+      "jetzt_lesen": {"default": "mdi:camera"},
+      "neu_ausrichten": {"default": "mdi:image-filter-center-focus"},
+      "gelesenen_stand_uebernehmen": {"default": "mdi:check-bold"}
+    },
+    "sensor": {
+      "status": {"default": "mdi:shield-check-outline"},
+      "gelesen": {"default": "mdi:text-recognition"},
+      "erkennungsguete": {"default": "mdi:eye-check-outline"},
+      "verworfen": {"default": "mdi:image-off-outline"}
+    }
+  },
+  "services": {"stand_setzen": {"service": "mdi:counter"}}
+}

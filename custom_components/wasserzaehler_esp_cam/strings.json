@@ -1,0 +1,108 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Set up water meter",
+        "description": "Read the meter now and enter the value exactly as displayed. The integration uses it to find the digits in the camera image. This takes a few seconds.",
+        "data": {
+          "camera": "Camera",
+          "reading": "Current meter reading"
+        }
+      }
+    },
+    "error": {
+      "kamera_fehler": "The camera did not return an image.",
+      "anzeige_nicht_gefunden": "The display was not found in the image. Check light, focus and the entered value.",
+      "stand_passt_nicht": "The image shows a different value than entered."
+    },
+    "abort": {
+      "already_configured": "This camera is already set up."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Safeguards",
+        "data": {
+          "interval": "Time between images",
+          "max_flow": "Maximum allowed flow",
+          "confirm_liters": "Second image required for jumps of",
+          "min_confidence": "Minimum confidence",
+          "warn_after": "Report a problem after rejected images in a row",
+          "flow_window": "Calculate flow over"
+        },
+        "data_description": {
+          "max_flow": "Faster increases are rejected, based on the time since the last valid image.",
+          "confirm_liters": "0 turns confirmation off.",
+          "min_confidence": "Uncertain images are skipped.",
+          "flow_window": "Shorter reacts faster, longer is smoother."
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "zaehlerstand": {
+        "name": "Meter reading"
+      },
+      "durchfluss": {
+        "name": "Flow"
+      },
+      "gelesen": {
+        "name": "Last read"
+      },
+      "erkennungsguete": {
+        "name": "Confidence"
+      },
+      "verworfen": {
+        "name": "Rejected images in a row"
+      },
+      "status": {
+        "name": "Status",
+        "state": {
+          "ok": "OK",
+          "warte_auf_bestaetigung": "Waiting for confirmation",
+          "unsicher": "Rejected: uncertain",
+          "rueckwaerts": "Rejected: lower than before",
+          "zu_schnell": "Rejected: rising too fast",
+          "kamera_fehler": "No camera image",
+          "bild_fehler": "Display not readable",
+          "startet": "Starting"
+        }
+      }
+    },
+    "binary_sensor": {
+      "problem": {
+        "name": "Problem"
+      }
+    },
+    "image": {
+      "kontrollbild": {
+        "name": "Check image"
+      }
+    },
+    "button": {
+      "jetzt_lesen": {
+        "name": "Read now"
+      },
+      "neu_ausrichten": {
+        "name": "Realign"
+      },
+      "gelesenen_stand_uebernehmen": {
+        "name": "Accept last read value"
+      }
+    }
+  },
+  "services": {
+    "stand_setzen": {
+      "name": "Set meter reading",
+      "description": "Sets the reading manually, for example after a meter replacement.",
+      "fields": {
+        "stand": {
+          "name": "Reading",
+          "description": "New reading in m³."
+        }
+      }
+    }
+  }
+}

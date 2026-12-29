@@ -1,0 +1,140 @@
+esphome:
+  name: wasserzaehler-kamera
+  friendly_name: Wasserzähler Kamera
+  includes:
+    - <esp_camera.h>
+  on_boot:
+    priority: -100
+    then:
+      # Zoom wie in AI-on-the-edge: Größe 59, Versatz X 96, Versatz Y -176
+      - lambda: |-
+          const int zoom_size = 59, versatz_x = 96, versatz_y = -176;
+          sensor_t *s = esp_camera_sensor_get();
+          if (s == nullptr) {
+            ESP_LOGE("zoom", "Keine Kamera gefunden");
+            return;
+          }
+          const bool ov5640 = s->id.PID == OV5640_PID;
+          const bool ov2640 = s->id.PID == OV2640_PID;
+          if (!ov5640 && !ov2640) {
+            ESP_LOGE("zoom", "Sensor 0x%04x nicht vorgesehen", s->id.PID);
+            return;
+          }
+          const int voll_x = ov5640 ? 2592 : 1600, voll_y = ov5640 ? 1944 : 1200;
+          const int rest = std::max(0, (ov5640 ? 59 : 29) - zoom_size);
+          const int w = 640 + rest * 32, h = 480 + rest * 24;
+          const int x = std::min(std::max((voll_x - w) / 2 + versatz_x, 0), voll_x - w);
+          const int y = std::min(std::max((voll_y - h) / 2 + versatz_y, 0), voll_y - h);
+          int ret;
+          if (ov2640) {
+            ret = s->set_res_raw(s, 0, 0, 0, 0, x, y, w, h, 640, 480, false, false);
+          } else {
+            ret = s->set_res_raw(s, x, y, x + w - 1, y + h - 1, 0, 0, voll_x, voll_y,
+                                 640, 480, w != 640, w >= voll_x / 2);
+          }
+          ESP_LOGI("zoom", "Sensor %s, Ausschnitt %d,%d mit %dx%d, Ergebnis %d",
+                   ov5640 ? "OV5640" : "OV2640", x, y, w, h, ret);
+
+esp32:
+  board: esp32cam
+  framework:
+    type: esp-idf
+
+psram:
+  mode: quad
+  speed: 40MHz
+
+logger:
+  level: INFO
+
+api:
+  encryption:
+    key: !secret wasserzaehler_api_key
+
+ota:
+  - platform: esphome
+    password: !secret wasserzaehler_ota_password
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  power_save_mode: none
+  # Notfall-WLAN: erscheint nur, wenn das Heimnetz nicht erreichbar ist
+  ap:
+    ssid: Wasserzaehler Notfall
+    password: !secret wasserzaehler_notfall_password
+
+captive_portal:
+
+# startet nach mehreren Abstürzen nur mit WLAN und Update-Funktion
+safe_mode:
+
+i2c:
+  - id: camera_i2c
+    sda: GPIO26
+    scl: GPIO27
+
+output:
+  - platform: ledc
+    id: blitz_pwm
+    pin: GPIO4
+    channel: 2
+    frequency: 5kHz
+
+light:
+  - platform: monochromatic
+    id: blitz
+    name: Blitz
+    output: blitz_pwm
+    default_transition_length: 0s
+    restore_mode: ALWAYS_OFF
+
+esp32_camera:
+  name: Bild
+  i2c_id: camera_i2c
+  external_clock:
+    pin: GPIO0
+    frequency: 20MHz
+  data_pins: [GPIO5, GPIO18, GPIO19, GPIO21, GPIO36, GPIO39, GPIO34, GPIO35]
+  vsync_pin: GPIO25
+  href_pin: GPIO23
+  pixel_clock_pin: GPIO22
+  power_down_pin: GPIO32
+  # Werte aus der config.ini von AI-on-the-edge
+  resolution: 640x480
+  jpeg_quality: 10
+  horizontal_mirror: true
+  vertical_flip: true
+  brightness: -1
+  contrast: 2
+  saturation: 0
+  special_effect: sepia
+  wb_mode: auto
+  aec_mode: auto
+  aec2: true
+  ae_level: 2
+  aec_value: 600
+  agc_mode: auto
+  agc_gain_ceiling: 8x
+  # Bilder nur auf Anforderung, Blitz nur beim Foto
+  idle_framerate: 0 fps
+  max_framerate: 2 fps
+  capture_delay: 2s
+  on_capture_start:
+    - light.turn_on:
+        id: blitz
+        brightness: 90%
+  on_capture_end:
+    - light.turn_off: blitz
+
+sensor:
+  - platform: wifi_signal
+    name: WLAN Signal
+    update_interval: 60s
+  - platform: internal_temperature
+    name: Chip Temperatur
+    update_interval: 60s
+
+button:
+  - platform: restart
+    name: Neustart

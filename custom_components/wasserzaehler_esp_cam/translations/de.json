@@ -1,0 +1,108 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Wasserzähler einrichten",
+        "description": "Lies den Zähler jetzt ab und gib den Stand genau so ein, wie er in der Anzeige steht. Damit findet die Integration die Ziffern im Kamerabild. Das dauert einige Sekunden.",
+        "data": {
+          "camera": "Kamera",
+          "reading": "Aktueller Zählerstand"
+        }
+      }
+    },
+    "error": {
+      "kamera_fehler": "Die Kamera hat kein Bild geliefert. Ist sie erreichbar?",
+      "anzeige_nicht_gefunden": "Die Anzeige wurde im Bild nicht gefunden. Prüfe Licht, Schärfe und den eingegebenen Stand.",
+      "stand_passt_nicht": "Im Bild steht ein anderer Stand als eingegeben. Bitte noch einmal ablesen."
+    },
+    "abort": {
+      "already_configured": "Diese Kamera ist schon eingerichtet."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Absicherungen",
+        "data": {
+          "interval": "Abstand zwischen zwei Bildern",
+          "max_flow": "Höchster erlaubter Durchfluss",
+          "confirm_liters": "Zweites Bild nötig ab Sprung von",
+          "min_confidence": "Mindestgüte der Erkennung",
+          "warn_after": "Problem melden nach verworfenen Bildern in Folge",
+          "flow_window": "Durchfluss berechnen über"
+        },
+        "data_description": {
+          "max_flow": "Schnellere Anstiege werden verworfen. Gerechnet wird mit der Zeit seit dem letzten gültigen Bild.",
+          "confirm_liters": "0 schaltet die Bestätigung ab.",
+          "min_confidence": "Unsichere Bilder werden übersprungen.",
+          "flow_window": "Kürzer reagiert schneller, länger zeigt ruhigere Werte."
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "zaehlerstand": {
+        "name": "Zählerstand"
+      },
+      "durchfluss": {
+        "name": "Durchfluss"
+      },
+      "gelesen": {
+        "name": "Zuletzt gelesen"
+      },
+      "erkennungsguete": {
+        "name": "Erkennungsgüte"
+      },
+      "verworfen": {
+        "name": "Verworfene Bilder in Folge"
+      },
+      "status": {
+        "name": "Status",
+        "state": {
+          "ok": "In Ordnung",
+          "warte_auf_bestaetigung": "Wartet auf Bestätigung",
+          "unsicher": "Verworfen: unsicher erkannt",
+          "rueckwaerts": "Verworfen: niedriger als vorher",
+          "zu_schnell": "Verworfen: Anstieg zu schnell",
+          "kamera_fehler": "Kein Bild von der Kamera",
+          "bild_fehler": "Anzeige nicht erkennbar",
+          "startet": "Startet"
+        }
+      }
+    },
+    "binary_sensor": {
+      "problem": {
+        "name": "Problem"
+      }
+    },
+    "image": {
+      "kontrollbild": {
+        "name": "Kontrollbild"
+      }
+    },
+    "button": {
+      "jetzt_lesen": {
+        "name": "Jetzt lesen"
+      },
+      "neu_ausrichten": {
+        "name": "Neu ausrichten"
+      },
+      "gelesenen_stand_uebernehmen": {
+        "name": "Gelesenen Stand übernehmen"
+      }
+    }
+  },
+  "services": {
+    "stand_setzen": {
+      "name": "Zählerstand setzen",
+      "description": "Setzt den Stand von Hand, zum Beispiel nach einem Zählertausch.",
+      "fields": {
+        "stand": {
+          "name": "Stand",
+          "description": "Neuer Zählerstand in m³."
+        }
+      }
+    }
+  }
+}
