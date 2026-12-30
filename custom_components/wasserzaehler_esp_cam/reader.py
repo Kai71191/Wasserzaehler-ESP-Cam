@@ -10,7 +10,7 @@ noch um wenige Pixel nachgefuehrt.
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 import io
 import math
 
@@ -23,6 +23,7 @@ INTEGER_DIGITS = 5
 DECIMAL_DIGITS = 3
 DIGITS = INTEGER_DIGITS + DECIMAL_DIGITS
 SHARP = (1.25, 1.2)  # Wirkung der Randpruefung auf die Guete
+HALO_LINES = 12
 HALO = 1.6  # Abstand der Randpruefung in Strichbreiten, kleine Ziffern
 HALO_BIG = 1.15  # dasselbe fuer die grossen Ziffern
 SEARCH_SCALES = (0.6, 0.67, 0.75, 0.84, 0.94, 1.05, 1.17, 1.31, 1.46, 1.63)
@@ -59,6 +60,11 @@ class Alignment:
     scale: float = 1.0
     angle: float = 0.0  # Feindrehung in Grad
     quarter: int = 0  # grobe Drehung des Fotos in 90-Grad-Schritten
+    # schraeger Blick der Kamera
+    stretch: float = 0.0
+    shear: float = 0.0
+    tilt_x: float = 0.0
+    tilt_y: float = 0.0
 
     def as_dict(self) -> dict:
         return asdict(self)
@@ -104,6 +110,7 @@ def _digit(left, top, width, height, stroke, slant):
     ]
     # Rand: hier darf nichts Dunkles sein, sonst sitzt die Ausrichtung daneben
     o = stroke * (HALO if stroke < 8 else HALO_BIG)
+    far = o + stroke * 0.8
     halo = [
         ((x0 + i, y0 - o), (x1 - i, y0 - o)),
         ((x0 + i, y0 + o), (x1 - i, y0 + o)),
@@ -113,7 +120,19 @@ def _digit(left, top, width, height, stroke, slant):
         ((x0 - o, y1 + i), (x0 - o, y2 - i)),
         ((x1 + o, y0 + i), (x1 + o, y1 - i)),
         ((x1 + o, y1 + i), (x1 + o, y2 - i)),
+        # zweite Reihe fuer groessere Verschiebungen nach oben oder unten
+        ((x0 + i, y0 - far), (x1 - i, y0 - far)),
+        ((x0 + i, y0 + far), (x1 - i, y0 + far)),
+        ((x0 + i, y2 - far), (x1 - i, y2 - far)),
+        ((x0 + i, y2 + far), (x1 - i, y2 + far)),
     ]
+    # direkte Nachbarn jedes Segments: liegt der Strich dort statt auf dem
+    # Segment, ist die Anzeige verrutscht
+    near = stroke * 0.95
+    for (ax, ay), (bx, by) in seg:
+        nx, ny = (0.0, near) if ay == by else (near, 0.0)
+        halo.append(((ax - nx, ay - ny), (bx - nx, by - ny)))
+        halo.append(((ax + nx, ay + ny), (bx + nx, by + ny)))
 
     # die Ziffern stehen leicht schraeg
     def lean(lines):
@@ -141,7 +160,7 @@ def _points(line, stroke, n=7):
     return np.concatenate(out)
 
 
-# Form: Ziffer x (7 Segmente + 2 Hintergrund + 8 Rand) x Punkte x 2
+# Form: Ziffer x (7 Segmente + 2 Hintergrund + Rand) x Punkte x 2
 _MODEL = np.array(
     [
         [_points(line, st) for line in (*seg, *bg, *halo)]
@@ -154,6 +173,8 @@ def _transform(points, al: Alignment, shift=(0.0, 0.0)):
     a = math.radians(al.angle)
     c, s = math.cos(a) * al.scale, math.sin(a) * al.scale
     x, y = points[..., 0] - _CX, points[..., 1] - _CY
+    w = 1.0 + (al.tilt_x * x + al.tilt_y * y) / 250.0
+    x, y = (x * (1.0 + al.stretch) + al.shear * y) / w, y / w
     return (
         c * x - s * y + _CX + al.dx + shift[0],
         s * x + c * y + _CY + al.dy + shift[1],
@@ -189,7 +210,10 @@ def _darkness(img: Image.Image) -> np.ndarray:
     gray = Image.blend(g, Image.blend(r, b, 0.5), 0.35)
     gray = gray.filter(ImageFilter.GaussianBlur(0.8))
     small = gray.resize((gray.width // 2, gray.height // 2), Image.Resampling.BILINEAR)
-    light = small.filter(ImageFilter.MaxFilter(17)).filter(ImageFilter.BoxBlur(8))
+    # Schliessen (erst Maximum, dann Minimum) fuellt die Striche auf, ohne dass
+    # der helle Rahmen neben dem Display auf die letzte Ziffer abfaerbt
+    light = small.filter(ImageFilter.MaxFilter(17)).filter(ImageFilter.MinFilter(17))
+    light = light.filter(ImageFilter.BoxBlur(3))
     light = light.resize(gray.size, Image.Resampling.BILINEAR)
     arr = np.asarray(gray, np.float32)
     ref = np.maximum(np.asarray(light, np.float32), 8.0)
@@ -220,7 +244,7 @@ def _patches(dark, al, shift=(0.0, 0.0)):
 def _levels(patch):
     """Segmente auf 0 (aus) bis 1 (an) bringen, dazu der dunkelste Rand je Ziffer."""
     out = np.full((DIGITS, 7), np.nan)
-    edge = np.zeros((DIGITS, 8))
+    edge = np.zeros((DIGITS, HALO_LINES + 7))
     contrast = 1.0
     for part in (slice(0, INTEGER_DIGITS), slice(INTEGER_DIGITS, DIGITS)):
         seg, bg, halo = patch[part, :7], patch[part, 7:9], patch[part, 9:]
@@ -234,7 +258,10 @@ def _levels(patch):
         high = float(np.mean(good[-max(4, len(good) // 3) :]))
         contrast = min(contrast, high)
         out[part] = rel / max(high, 1e-3)
-        edge[part] = np.nan_to_num((halo - low) / max(high, 1e-3))
+        halo = np.nan_to_num((halo - low) / max(high, 1e-3))
+        edge[part, :HALO_LINES] = halo[:, :HALO_LINES]
+        near = halo[:, HALO_LINES:].reshape(len(halo), 7, 2).max(-1)
+        edge[part, HALO_LINES:] = near - np.nan_to_num(out[part], nan=1.0)
     return np.clip(out, 0.0, 1.0), np.clip(edge, 0.0, 1.0), contrast
 
 
@@ -254,7 +281,7 @@ def _quality(dark, al, shift=(0.0, 0.0), known=None, skip=0, hint=None):
         levels, edge, contrast = _levels(_patches(dark, al, shift))
     except ReadError:
         return -1.0
-    mean, _ = _fit(levels)
+    mean, worst = _fit(levels)
     if known is not None:
         err = mean[np.arange(DIGITS), known]
     else:
@@ -265,6 +292,12 @@ def _quality(dark, al, shift=(0.0, 0.0), known=None, skip=0, hint=None):
     if contrast <= 0:
         return -1.0
     score = float(1.0 - err[skip:].mean() * 2.0 - edge[skip:].mean())
+    if known is not None:
+        # beim Ausrichten zaehlt auch das schwaechste Segment jeder Ziffer,
+        # und starke Verzerrungen muessen sich lohnen
+        score -= 0.3 * float(worst[np.arange(DIGITS), known][skip:].mean())
+        score -= 0.2 * (abs(al.stretch) + abs(al.shear))
+        score -= 0.1 * (abs(al.tilt_x) + abs(al.tilt_y))
     return score * min(1.0, contrast / 0.2) if score > 0 else score
 
 
@@ -294,18 +327,21 @@ def leading_zeros(last_liters: int | None) -> int:
     return min(len(text) - len(text.lstrip("0")), INTEGER_DIGITS - 1)
 
 
-def _refine(dark, al: Alignment, known, steps, skip=0) -> tuple[float, Alignment]:
+def _refine(dark, al: Alignment, known, steps, skip=0, warp=False) -> tuple[float, Alignment]:
     best = _quality(dark, al, known=known, skip=skip)
     for d_shift, d_scale, d_angle in steps:
         improved = True
         while improved:
             improved = False
-            for field, delta in (
-                ("dx", d_shift),
-                ("dy", d_shift),
-                ("scale", d_scale),
-                ("angle", d_angle),
-            ):
+            moves = [("dx", d_shift), ("dy", d_shift), ("scale", d_scale), ("angle", d_angle)]
+            if warp:
+                moves += [
+                    ("stretch", d_scale),
+                    ("shear", d_scale),
+                    ("tilt_x", d_scale * 2),
+                    ("tilt_y", d_scale * 2),
+                ]
+            for field, delta in moves:
                 for sign in (-1, 1):
                     cand = Alignment(**al.as_dict())
                     setattr(cand, field, getattr(cand, field) + sign * delta)
@@ -356,18 +392,22 @@ def _polish(img, results, known, skip) -> tuple[float, Alignment]:
             dark = darks[al.quarter]
             cands.append((q, al))
             for _ in range(60):
-                step = rng.normal(0, 1, 4) * spread
+                step = rng.normal(0, 1, 6) * spread
                 cand = Alignment(
                     al.dx + float(step[0]) * 4,
                     al.dy + float(step[1]) * 4,
                     al.scale * (1 + float(step[2]) * 0.02),
                     al.angle + float(step[3]) * 1.2,
                     al.quarter,
+                    al.stretch,
+                    al.shear,
+                    al.tilt_x + float(step[4]) * 0.02,
+                    al.tilt_y + float(step[5]) * 0.02,
                 )
                 cands.append((_quality(dark, cand, known=known, skip=skip), cand))
         cands.sort(key=lambda c: -c[0])
         for _, al in cands[:8]:
-            found = _refine(darks[al.quarter], al, known, _STEPS[1:], skip)
+            found = _refine(darks[al.quarter], al, known, _STEPS[1:], skip, warp=True)
             best = max(best, found, key=lambda r: r[0])
     return best
 
@@ -432,15 +472,15 @@ def read(data: bytes, al: Alignment, last_liters: int | None = None) -> Reading:
     best = (-2.0, 0.0, 0.0)
     for dy in range(-8, 9, 2):
         for dx in range(-8, 9, 2):
-            q = _quality(dark, al, (dx, dy), skip=skip, hint=hint) - 0.002 * math.hypot(dx, dy)
+            q = _quality(dark, al, (dx, dy), skip=skip, hint=hint) - 0.005 * math.hypot(dx, dy)
             best = max(best, (q, float(dx), float(dy)))
     _, sx, sy = best
     for dy in (-1.5, -1, -0.5, 0, 0.5, 1, 1.5):
         for dx in (-1.5, -1, -0.5, 0, 0.5, 1, 1.5):
             x, y = sx + dx, sy + dy
-            q = _quality(dark, al, (x, y), skip=skip, hint=hint) - 0.002 * math.hypot(x, y)
+            q = _quality(dark, al, (x, y), skip=skip, hint=hint) - 0.005 * math.hypot(x, y)
             best = max(best, (q, x, y))
-    used = Alignment(al.dx + float(best[1]), al.dy + float(best[2]), al.scale, al.angle, al.quarter)
+    used = replace(al, dx=al.dx + float(best[1]), dy=al.dy + float(best[2]))
 
     levels, edge, contrast = _levels(_patches(dark, used))
     if contrast < 0.08:

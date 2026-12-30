@@ -52,6 +52,6 @@ Mit der Aktion `wasserzaehler_esp_cam.stand_setzen` lässt sich der Stand von Ha
 
 ## Hinweise
 
-- Frühe Version: getestet mit drei echten Fotos und vielen künstlich veränderten Bildern.
+- Frühe Version: getestet mit vier echten Fotos und vielen künstlich veränderten Bildern.
 - Passt nur zur Anzeige des MULTICAL 21 (5 große und 3 kleine Ziffern).
 - Ist die Kamera verrutscht, einmal **Neu ausrichten** drücken.

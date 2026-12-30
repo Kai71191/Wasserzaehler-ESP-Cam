@@ -70,6 +70,8 @@ class MeterCoordinator(DataUpdateCoordinator[MeterData]):
         )
         self.camera: str = entry.data[CONF_CAMERA]
         self.alignment = reader.Alignment(**entry.data[CONF_ALIGNMENT])
+        # Ausrichtungen aus Versionen vor 0.3 kennen den schraegen Blick noch nicht
+        self._outdated = "tilt_x" not in entry.data[CONF_ALIGNMENT]
         self._store: Store = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}")
         self.guard: Guard
         self.flow = FlowMeter(self.options[CONF_FLOW_WINDOW])
@@ -117,6 +119,12 @@ class MeterCoordinator(DataUpdateCoordinator[MeterData]):
         except (HomeAssistantError, TimeoutError) as err:
             _LOGGER.debug("Kein Foto von %s: %s", self.camera, err)
             return self._result(old, CAMERA_ERROR, None)
+        if self._outdated:
+            self._outdated = False
+            try:
+                await self._align(photo)
+            except HomeAssistantError as err:
+                _LOGGER.warning("%s: %s. Bitte „Neu ausrichten“ drücken", self.name, err)
         now = dt_util.utcnow().timestamp()
         try:
             reading = await self.hass.async_add_executor_job(
@@ -209,18 +217,30 @@ class MeterCoordinator(DataUpdateCoordinator[MeterData]):
             )
         await self.async_set_liters(self.data.raw_liters)
 
-    async def async_realign(self) -> None:
-        """Anzeige im Bild neu suchen, z. B. nachdem die Kamera verrutscht ist."""
-        photo = await self._photo()
-        try:
-            _, alignment = await self.hass.async_add_executor_job(
-                reader.calibrate, photo, self.guard.last_liters
-            )
-        except reader.ReadError as err:
-            raise HomeAssistantError(f"Ausrichten fehlgeschlagen: {err}") from err
+    async def _align(self, photo: bytes) -> None:
+        """Anzeige suchen; bekannt ist der letzte oder der zuletzt gelesene Stand."""
+        known = [self.guard.last_liters]
+        raw = self.data.raw_liters
+        if raw is not None and 0 < raw - self.guard.last_liters < 10_000:
+            known.append(raw)
+        error: reader.ReadError | None = None
+        for liters in known:
+            try:
+                _, alignment = await self.hass.async_add_executor_job(
+                    reader.calibrate, photo, liters
+                )
+                break
+            except reader.ReadError as err:
+                error = err
+        else:
+            raise HomeAssistantError(f"Ausrichten fehlgeschlagen: {error}") from error
         self.alignment = alignment
         self.hass.config_entries.async_update_entry(
             self.config_entry,
             data={**self.config_entry.data, CONF_ALIGNMENT: alignment.as_dict()},
         )
+
+    async def async_realign(self) -> None:
+        """Anzeige im Bild neu suchen, z. B. nachdem die Kamera verrutscht ist."""
+        await self._align(await self._photo())
         await self.async_request_refresh()
