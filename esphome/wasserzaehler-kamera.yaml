@@ -14,26 +14,30 @@ esphome:
             ESP_LOGE("zoom", "Keine Kamera gefunden");
             return;
           }
-          const bool ov5640 = s->id.PID == OV5640_PID;
-          const bool ov2640 = s->id.PID == OV2640_PID;
-          if (!ov5640 && !ov2640) {
-            ESP_LOGE("zoom", "Sensor 0x%04x nicht vorgesehen", s->id.PID);
-            return;
+          // Sensor, volle Breite und Höhe, größte Zoomstufe
+          const char *name;
+          int voll_x, voll_y, max_zoom;
+          switch (s->id.PID) {
+            case OV2640_PID: name = "OV2640"; voll_x = 1600; voll_y = 1200; max_zoom = 29; break;
+            case OV3660_PID: name = "OV3660"; voll_x = 2048; voll_y = 1536; max_zoom = 43; break;
+            case OV5640_PID: name = "OV5640"; voll_x = 2592; voll_y = 1944; max_zoom = 59; break;
+            default:
+              ESP_LOGE("zoom", "Sensor 0x%04x nicht vorgesehen", s->id.PID);
+              return;
           }
-          const int voll_x = ov5640 ? 2592 : 1600, voll_y = ov5640 ? 1944 : 1200;
-          const int rest = std::max(0, (ov5640 ? 59 : 29) - zoom_size);
+          const int rest = std::max(0, max_zoom - zoom_size);
           const int w = 640 + rest * 32, h = 480 + rest * 24;
           const int x = std::min(std::max((voll_x - w) / 2 + versatz_x, 0), voll_x - w);
           const int y = std::min(std::max((voll_y - h) / 2 + versatz_y, 0), voll_y - h);
           int ret;
-          if (ov2640) {
+          if (s->id.PID == OV2640_PID) {
             ret = s->set_res_raw(s, 0, 0, 0, 0, x, y, w, h, 640, 480, false, false);
           } else {
             ret = s->set_res_raw(s, x, y, x + w - 1, y + h - 1, 0, 0, voll_x, voll_y,
                                  640, 480, w != 640, w >= voll_x / 2);
           }
           ESP_LOGI("zoom", "Sensor %s, Ausschnitt %d,%d mit %dx%d, Ergebnis %d",
-                   ov5640 ? "OV5640" : "OV2640", x, y, w, h, ret);
+                   name, x, y, w, h, ret);
 
 esp32:
   board: esp32cam
